@@ -463,27 +463,46 @@ void StateMachine::run() {
                         #endif
 
                         #ifdef LOGARITHMIC
-                            // 100s logarithmic Chirp from 0.01 to 50 Hz
-                            float phase = (2.0f * static_cast<float>(M_PI) / logf(5000.0f))
-                                        * (powf(5000.0f, t / 100.0f) - 1.0f);
+                            // logarithmic Chirp
+                            float frequency_ratio = powf(ENDFREQUENCY / STARTFREQUENCY,
+                                                        t / MEASURETIME);
 
-                            float phase_dot = (2.0f * static_cast<float>(M_PI) / 100.0f)
-                                            * powf(5000.0f, t / 100.0f);
+                            // Phase
+                            float phase = (2.0f * static_cast<float>(M_PI) * MEASURETIME * STARTFREQUENCY
+                                        / logf(ENDFREQUENCY / STARTFREQUENCY))
+                                        * (frequency_ratio - 1.0f);
 
-                            float phase_ddot = phase_dot * logf(5000.0f) / 100.0f;
+                            // Phase derivative
+                            float phase_dot = 2.0f * static_cast<float>(M_PI)
+                                            * STARTFREQUENCY * frequency_ratio;
+
+                            // Second phase derivative
+                            float phase_ddot = phase_dot
+                                            * logf(ENDFREQUENCY / STARTFREQUENCY)
+                                            / MEASURETIME;
+
+                            float k = 0.3f * logf(ENDFREQUENCY / STARTFREQUENCY) / MEASURETIME;
+
+                            float amplitude = 0.1f / powf(frequency_ratio, 0.3f);
+
+                            float amplitude_dot = -k * amplitude;
+                            float amplitude_ddot = k * k * amplitude;
 
                             // Position
-                            float angle = home_[i] + 0.1f * sinf(phase);
+                            float angle = home_[i] + amplitude * sinf(phase);
 
-                            // velocity
-                            float velocity = 0.1f * cosf(phase) * phase_dot;
+                            // Velocity
+                            float velocity = amplitude_dot * sinf(phase)
+                                        + amplitude * cosf(phase) * phase_dot;
 
-                            // acceleration
-                            float acceleration = 0.1f * (
-                                -sinf(phase) * phase_dot * phase_dot
-                                + cosf(phase) * phase_ddot
-                            );
-
+                            // Acceleration
+                            float acceleration =
+                                amplitude_ddot * sinf(phase)
+                                + 2.0f * amplitude_dot * cosf(phase) * phase_dot
+                                + amplitude * (
+                                    -sinf(phase) * phase_dot * phase_dot
+                                    + cosf(phase) * phase_ddot
+                                );
                         #endif
 
                         #endif
@@ -545,7 +564,7 @@ void StateMachine::run() {
                 logger_.addSample(data);
                 
                 #ifdef CHIRP
-                // Messung nach 10 Sekunden beenden
+                // Messung beenden
                 if(t>MEASURETIME) {
                     switchOff();
                 }

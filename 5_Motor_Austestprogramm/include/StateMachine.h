@@ -109,12 +109,14 @@ class StateMachine : public Thread {
         std::chrono::steady_clock::time_point loggingStartTime_;
 
         // Chirp measurement y / n
-        //#define CHIRP
+        #define CHIRP
         //#define LINEAR
         #define LOGARITHMIC
 
-
-        static const int32_t MEASURETIME = 100;  //[Seconds]
+        // Chirpparameter
+        static constexpr float STARTFREQUENCY = 0.1f; //[Hz]
+        static constexpr float ENDFREQUENCY = 50.0f; //[Hz]
+        static constexpr float MEASURETIME = 100;  //[Seconds]
 
 
 };
