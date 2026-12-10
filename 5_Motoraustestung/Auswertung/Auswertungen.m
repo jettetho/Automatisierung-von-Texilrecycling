@@ -181,3 +181,41 @@ ylabel('Position [rad]');
 legend('Sollposition', 'Istposition', location='best', fontsize =10)
 xlim([3 4])
 title('MIT-Mode');
+
+%% Trajektorie
+
+data_t = readtable("motion_log_Trajektorie_MIT.csv");
+
+Time_t = data_t.Time_s;
+
+% Eingang: Sollposition
+u_t = data_t.Desired_1;
+
+% Ausgang: Gemessene Position
+y_t = data_t.Position_1;
+
+
+%% Messpositionen auf -pi bis +pi mappen
+y_t = mod(y_t + pi, 2*pi) - pi;
+
+
+%% Plotten
+
+figure(6)
+
+subplot(2,1,1)
+plot(Time_t, u_t, Time_t, y_t);
+grid on;
+ylabel('Position [rad]');
+legend('Sollposition', 'Istposition', location='best', fontsize =10)
+xlim([0 4.5])
+title('Trajektorie');
+
+subplot(2,1,2);
+plot(Time_t, y_t - u_t);
+grid on;
+xlabel('Time [s]');
+ylabel('Position [rad]');
+legend('Abweichung', location='best', fontsize =10)
+xlim([0 4.5])
+title('Abweichung Soll / Ist');
