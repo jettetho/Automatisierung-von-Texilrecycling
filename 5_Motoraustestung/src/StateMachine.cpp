@@ -636,9 +636,6 @@ void StateMachine::run() {
                 for (size_t i = 0; i < NUMBER_OF_ARMS; i++) if (axes_[i]) axes_[i]->setMIT(angles[i],velocity_[i], 75.0f, 3.0f, torque_[i]);
                 
 
-                // not correct!!!
-                //for (size_t i = 0; i < NUMBER_OF_ARMS; i++) if (axes_[i]) axes_[i]->setPositionVelocity(angles[i], velocity_[i], acceleration_[i]);
-                
                 // TrajectoryIndex
                 trajectoryIndex_++;
 
