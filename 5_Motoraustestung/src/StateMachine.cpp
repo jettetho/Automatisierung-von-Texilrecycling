@@ -612,7 +612,7 @@ void StateMachine::run() {
                                 // Soll-Geschwindigkeit per zentraler Differenz, damit kd nicht bremst
                                 velocity = std::clamp((pn - pp) / (2.0f*dt), MIN_VELOCITY, MAX_VELOCITY);
 
-                                // Soll-Beschleunigung per zentraler Differenz zweiter Ordnung
+                                // Torque (Soll-Beschleunigung per zentraler Differenz zweiter Ordnung)
                                 torque = std::clamp(((pn - 2.0f * p + pp) / (dt * dt)) * 0.0053f, MIN_TORQUE, MAX_TORQUE);
                             }
                         #endif
