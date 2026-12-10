@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <vector>
 #include "Thread.h"
 #include "Motion.h"
 #include "CubeMarsAxis.h"
@@ -109,14 +110,22 @@ class StateMachine : public Thread {
         std::chrono::steady_clock::time_point loggingStartTime_;
 
         // Chirp measurement y / n
-        #define CHIRP
+        //#define CHIRP
         //#define LINEAR
         #define LOGARITHMIC
 
         // Chirpparameter
-        static constexpr float STARTFREQUENCY = 0.1f; //[Hz]
+        static constexpr float STARTFREQUENCY = 0.01f; //[Hz]
         static constexpr float ENDFREQUENCY = 50.0f; //[Hz]
         static constexpr float MEASURETIME = 100;  //[Seconds]
 
+        
+        // Trajektorie
+        std::vector<float> trajectory_;
+        size_t trajectoryIndex_ = 0;
 
+        bool loadTrajectory(const std::string& filename);
+
+        #define TRAJECTORY
+        static constexpr size_t TRAJECTORY_ARM = 0;
 };

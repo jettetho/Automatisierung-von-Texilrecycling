@@ -9,8 +9,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <filesystem>
 #include "StateMachine.h"
 #include "CubeMarsAxis.h"
+#include <cctype>
+#include <cstdlib>
 
 
 const int32_t StateMachine::PRIORITY = Thread::MIN_PRIORITY; // priority level of private thread
@@ -58,6 +62,10 @@ StateMachine::StateMachine(std::array<CubeMarsAxis*, NUMBER_OF_ARMS> axes) :
     resetRequested_ = false;
     stateTime_ = 0;
     activeTime_ = 0;
+
+    if (!loadTrajectory("logs/trajectory.csv")) {
+        std::fprintf(stderr, "Trajectory konnte nicht geladen werden!\n");
+    }
 
     // start handler
     start();
@@ -279,6 +287,56 @@ void StateMachine::enterError(int16_t fromState, const std::string& reason) {
     setStateInternal(STATE_ERROR);
 }
 
+// Load Trajectory
+bool StateMachine::loadTrajectory(const std::string& filename)
+{
+    std::ifstream file(filename);
+
+    std::printf("Working Directory: %s\n", std::filesystem::current_path().c_str());
+    std::fflush(stdout);
+
+    if (!file.is_open()) {
+        std::fprintf(stderr, "CSV konnte nicht geöffnet werden!\n");
+        return false;
+    }
+
+    trajectory_.clear();
+
+    std::string line;
+    size_t lineNumber = 0;
+
+    while (std::getline(file, line)) {
+
+        lineNumber++;
+
+        // Leerzeichen, Tabs und Windows-'\r' entfernen
+        line.erase(std::remove_if(line.begin(), line.end(),
+                   [](unsigned char c) { return std::isspace(c); }), line.end());
+        if (line.empty()) continue;
+
+        // Excel CH/DE: Dezimalkomma -> Punkt, eventuelles ';' am Ende entfernen
+        std::replace(line.begin(), line.end(), ',', '.');
+        if (line.back() == ';') line.pop_back();
+
+        char* end = nullptr;
+        float value = std::strtof(line.c_str(), &end);
+
+        if (*end != '\0') {
+            if (lineNumber == 1) continue;   // Kopfzeile überspringen
+            std::fprintf(stderr, "Ungueltiger CSV-Wert in Zeile %zu: %s\n", lineNumber, line.c_str());
+            return false;
+        }
+
+        trajectory_.push_back(value);
+    }
+
+    trajectoryIndex_ = 0;
+    std::printf("Trajektorie geladen: %zu Punkte\n", trajectory_.size());
+    std::fflush(stdout);
+
+    return !trajectory_.empty();
+}
+
 /**
 * This run method implements the FSM.
 */
@@ -380,6 +438,8 @@ void StateMachine::run() {
                     }
                 }
 
+
+
                 setStateInternal(STATE_ON);
 
                 break;
@@ -410,7 +470,8 @@ void StateMachine::run() {
 
 
                     if (atHome) {
-
+                        
+                        trajectoryIndex_ = 0;  
                         loggingStartTime_ = std::chrono::steady_clock::now();
                         // start Logger
                         logger_.beginLogging();
@@ -438,8 +499,20 @@ void StateMachine::run() {
                     break;
                 }
 
-                // sine motion of every joint around its home position
+                #ifdef TRAJECTORY
+                    if (trajectoryIndex_ >= trajectory_.size()) {
+                                
+                        {
+                            std::lock_guard lk(mtx_);
+                            for (auto& d : desired_) d.set(d.position, 0.0f, 0.0f);   // Profil startet in Ruhe
+                        }
+                        switchOn();   // statt switchOff(): Profil fährt zurück auf Home und hält
+                        break;
+                    }
+                #endif
 
+                // sine motion of every joint around its home position
+                
                 float t = static_cast<float>(stateTime_+PERIOD)/1000.0f;
                 float omega = 2.0f*static_cast<float>(M_PI)*SINE_FREQUENCY;
 
@@ -448,74 +521,108 @@ void StateMachine::run() {
                     std::lock_guard lk(mtx_);
                     for (size_t i = 0; i < NUMBER_OF_ARMS; i++) {
 
-                        #ifndef CHIRP
-                        float angle = std::clamp(home_[i]+SINE_AMPLITUDE*std::sin(omega*t), MIN_ANGLE, MAX_ANGLE);
-                        float velocity = SINE_AMPLITUDE*omega*std::cos(omega*t);
-                        float acceleration = -SINE_AMPLITUDE * omega * omega * std::sin(omega * t);
+                        #ifndef TRAJECTORY
+                            #ifndef CHIRP
+                            float angle = std::clamp(home_[i]+SINE_AMPLITUDE*std::sin(omega*t), MIN_ANGLE, MAX_ANGLE);
+                            float velocity = SINE_AMPLITUDE*omega*std::cos(omega*t);
+                            float acceleration = -SINE_AMPLITUDE * omega * omega * std::sin(omega * t);
 
-                        #endif
+                            #endif
 
-                        #ifdef CHIRP
 
-                        #ifdef LINEAR
-                            // 100s linear Chirp from 0.01 to 50 Hz
-                            //float angle = std::clamp(home_[i]+0.1f*std::sin(2.0f*static_cast<float>(M_PI)*t*(0.01f+24.995f*(t/100.0f))), MIN_ANGLE, MAX_ANGLE);
-                        #endif
+                            #ifdef CHIRP
 
-                        #ifdef LOGARITHMIC
-                            // logarithmic Chirp
-                            float frequency_ratio = powf(ENDFREQUENCY / STARTFREQUENCY,
-                                                        t / MEASURETIME);
+                                #ifdef LINEAR
+                                    // 100s linear Chirp from 0.01 to 50 Hz
+                                    //float angle = std::clamp(home_[i]+0.1f*std::sin(2.0f*static_cast<float>(M_PI)*t*(0.01f+24.995f*(t/100.0f))), MIN_ANGLE, MAX_ANGLE);
+                                #endif
 
-                            // Phase
-                            float phase = (2.0f * static_cast<float>(M_PI) * MEASURETIME * STARTFREQUENCY
-                                        / logf(ENDFREQUENCY / STARTFREQUENCY))
-                                        * (frequency_ratio - 1.0f);
+                                #ifdef LOGARITHMIC
+                                    // logarithmic Chirp
+                                    float frequency_ratio = powf(ENDFREQUENCY / STARTFREQUENCY,
+                                                                t / MEASURETIME);
 
-                            // Phase derivative
-                            float phase_dot = 2.0f * static_cast<float>(M_PI)
-                                            * STARTFREQUENCY * frequency_ratio;
+                                    // Phase
+                                    float phase = (2.0f * static_cast<float>(M_PI) * MEASURETIME * STARTFREQUENCY
+                                                / logf(ENDFREQUENCY / STARTFREQUENCY))
+                                                * (frequency_ratio - 1.0f);
 
-                            // Second phase derivative
-                            float phase_ddot = phase_dot
-                                            * logf(ENDFREQUENCY / STARTFREQUENCY)
-                                            / MEASURETIME;
+                                    // Phase derivative
+                                    float phase_dot = 2.0f * static_cast<float>(M_PI)
+                                                    * STARTFREQUENCY * frequency_ratio;
 
-                            float k = 0.3f * logf(ENDFREQUENCY / STARTFREQUENCY) / MEASURETIME;
+                                    // Second phase derivative
+                                    float phase_ddot = phase_dot
+                                                    * logf(ENDFREQUENCY / STARTFREQUENCY)
+                                                    / MEASURETIME;
 
-                            float amplitude = 0.1f / powf(frequency_ratio, 0.3f);
+                                    float k = 0.3f * logf(ENDFREQUENCY / STARTFREQUENCY) / MEASURETIME;
 
-                            float amplitude_dot = -k * amplitude;
-                            float amplitude_ddot = k * k * amplitude;
+                                    float amplitude = 0.1f / powf(frequency_ratio, 0.3f);
 
-                            // Position
-                            float angle = home_[i] + amplitude * sinf(phase);
+                                    float amplitude_dot = -k * amplitude;
+                                    float amplitude_ddot = k * k * amplitude;
 
-                            // Velocity
-                            float velocity = amplitude_dot * sinf(phase)
-                                        + amplitude * cosf(phase) * phase_dot;
+                                    // Position
+                                    float angle = home_[i] + amplitude * sinf(phase);
 
-                            // Acceleration
-                            float acceleration =
-                                amplitude_ddot * sinf(phase)
-                                + 2.0f * amplitude_dot * cosf(phase) * phase_dot
-                                + amplitude * (
-                                    -sinf(phase) * phase_dot * phase_dot
-                                    + cosf(phase) * phase_ddot
-                                );
-                        #endif
+                                    // Velocity
+                                    float velocity = amplitude_dot * sinf(phase)
+                                                + amplitude * cosf(phase) * phase_dot;
 
-                        #endif
+                                    // Acceleration
+                                    float acceleration =
+                                        amplitude_ddot * sinf(phase)
+                                        + 2.0f * amplitude_dot * cosf(phase) * phase_dot
+                                        + amplitude * (
+                                            -sinf(phase) * phase_dot * phase_dot
+                                            + cosf(phase) * phase_ddot
+                                        );
+                                #endif
 
-                        // clamping
-                        angle = std::clamp(angle, MIN_ANGLE, MAX_ANGLE);
-                        velocity = std::clamp(velocity, MIN_VELOCITY, MAX_VELOCITY);
-                        float torque = std::clamp(acceleration*(0.00002435f), MIN_TORQUE, MAX_TORQUE); //+0.0053f
-
+                            #endif
                         
+
+                            // clamping
+                            angle = std::clamp(angle, MIN_ANGLE, MAX_ANGLE);
+                            velocity = std::clamp(velocity, MIN_VELOCITY, MAX_VELOCITY);
+                            float torque = std::clamp(acceleration*(0.00002435f + 0.0053f), MIN_TORQUE, MAX_TORQUE); //+0.0053f
+                            
+                        #endif
+
+                        #ifdef TRAJECTORY
+                            float angle    = home_[i];   // andere Arme halten Home
+                            float velocity = 0.0f;
+                            float torque   = 0.0f;
+
+                            if (i == TRAJECTORY_ARM) {
+
+                                const size_t n  = trajectory_.size();
+                                const size_t k  = trajectoryIndex_;
+                                const float  dt = static_cast<float>(PERIOD)/1000.0f;
+
+                                const float p  = trajectory_[k];
+                                const float pp = trajectory_[k > 0 ? k-1 : k];
+                                const float pn = trajectory_[k+1 < n ? k+1 : k];
+
+                                // CSV-Wert als Offset zur Home-Position -> kein Sprung beim Start
+                                const float p0 = trajectory_.front();
+                                angle = std::clamp(home_[i] + (p - p0), MIN_ANGLE, MAX_ANGLE);
+
+                                // Soll-Geschwindigkeit per zentraler Differenz, damit kd nicht bremst
+                                velocity = std::clamp((pn - pp) / (2.0f*dt), MIN_VELOCITY, MAX_VELOCITY);
+
+                                // Soll-Beschleunigung per zentraler Differenz zweiter Ordnung
+                                torque = std::clamp(((pn - 2.0f * p + pp) / (dt * dt)) * 0.0053f, MIN_TORQUE, MAX_TORQUE);
+                            }
+                        #endif
+
+                        #ifndef TRAJECTORY
+                        acceleration_[i] = std::abs(acceleration);
+                        #endif
+
                         // velocity and acceleration
                         velocity_[i] = velocity;
-                        acceleration_[i] = std::abs(acceleration);
                         torque_[i] = torque;
 
                         desired_[i].set(angle, velocity, 0.0f);
@@ -523,6 +630,7 @@ void StateMachine::run() {
                         angles[i] = angle;
                     }
                 }
+                
 
                 //for (size_t i = 0; i < NUMBER_OF_ARMS; i++) if (axes_[i]) axes_[i]->setPosition(angles[i]);
                 for (size_t i = 0; i < NUMBER_OF_ARMS; i++) if (axes_[i]) axes_[i]->setMIT(angles[i],velocity_[i], 75.0f, 3.0f, torque_[i]);
@@ -531,6 +639,8 @@ void StateMachine::run() {
                 // not correct!!!
                 //for (size_t i = 0; i < NUMBER_OF_ARMS; i++) if (axes_[i]) axes_[i]->setPositionVelocity(angles[i], velocity_[i], acceleration_[i]);
                 
+                // TrajectoryIndex
+                trajectoryIndex_++;
 
                 // Logging-data
                 MotionLogger::LogData data;
