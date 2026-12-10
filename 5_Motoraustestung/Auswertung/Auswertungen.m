@@ -7,7 +7,7 @@
 
 %% 1. Daten einlesen
 
-data = readtable('motion_log_Traegheit_LogChirp_ST_1000Hz_0.01_50Hz_0.1rad_1.csv');
+data = readtable('motion_log_Pos_LogChirp_Traegheit.csv');
 data_mit = readtable("motion_log_MIT_Kp75_Kd3_Traegheit.csv");
 
 Time = data.Time_s;
