@@ -31,8 +31,6 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
     pickVorher = options.pickVorher;
     pickNachher = options.pickNachher;
 
-    % zOffset zwischen Pickend und Place
-    zOffset = 0.0075;
     
     % Roboter 2 und 4 sind um 180° gedreht
     if roboter == 2 || roboter == 4
@@ -87,14 +85,12 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
     % Richtung bestimmen Home -> Pick (Einheitsvektor)
     dirPick = einheitsvektor(pickposition(1:3) - homeposition(1:3));
     
-    % Mittelpunkt bestimmen Pickend -> Place
-    dirTransport = (placeposition(1:3) - pickendposition(1:3)) / 2.0;
-    dirTransport(3) = zOffset;
+    % Richtung bestimmen Pickend -> Place (Einheitsvektor)
+    dirTransport = einheitsvektor(placeposition(1:3) - pickendposition(1:3));
 
     % Richtung bestimmen Placeend -> nächster Pick
     if ~isempty(pickNachher)
-        dirNextPick = (pickNachher(1:3) - placeendposition(1:3));
-        dirNextPick = einheitsvektor(dirNextPick);
+        dirNextPick = einheitsvektor(pickNachher(1:3) - placeendposition(1:3));
     end
     
     % Richtung bestimmen Placeend -> Home (Einheitsvektor)
@@ -110,7 +106,7 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
     if isempty(pickVorher) && ~isempty(pickNachher)
         % Positionen von Home, bis nächsten Pick (pickNacher) (nicht zu Home) berechnen
         % Positionsarray erzeugen (Home->Prepick->Pick->Pickend->Postpick-Preplace->Place->Placeend->Postplace->PrepickNachher->PickNachher)
-        pos = nan(10, 8);
+        pos = nan(11, 8);
 
         % Standzeiten = 0.0 für kein Förderband definieren
         pos(:, 5) = 0.0;
@@ -121,8 +117,8 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
         % Positionen Pick, Pickend, Place, Placeend und PickNachher definieren
         pos(3, :) = pickposition;
         pos(4, :) = pickendposition;
-        pos(6, :) = placeposition;
-        pos(7, :) = placeendposition;
+        pos(7, :) = placeposition;
+        pos(8, :) = placeendposition;
         pos(end, :) = nextPickposition;
 
 
@@ -131,8 +127,12 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
         pos(2, 1:2) = pickposition(1:2) - 0.023 * (0.95 * dirPick(1:2) + 0.05 * dirBandPick(1:2));
         pos(2, 3) = pickposition(3) + 0.00425;
 
-        % Postpick-Preplace (Mittelpunkt zwischen Pickend und Place, zOffset in z-Richtung)
-        pos(5, 1:3) = pickendposition(1:3) + dirTransport;
+        % Postpick und Preplace (Punkte zwischen Pickend und Place)
+        pos(5, 1:2) = pickendposition(1:2) + 0.023 * (0.95* dirTransport(1:2) + 0.05 * dirBandPick(1:2));
+        pos(5, 3) = pickendposition(3) + 0.0035;
+
+        pos(6, 1:2) = placeposition(1:2) - 0.023 * (0.95* dirTransport(1:2) + 0.05 * dirBandPlace(1:2));
+        pos(6, 3) = placeposition(3) + 0.0035;
 
         % Postplace (25mm in Richtung nach Place und ein wenig in Förderbandrichtung, 5mm in z-Richtung)
         pos(end-2, 1:2) = placeendposition(1:2) + 0.023 * (0.95 * dirNextPick(1:2) + 0.05 * dirBandPlace(1:2));
@@ -146,7 +146,7 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
     elseif ~isempty(pickVorher) && ~isempty(pickNachher)
         % Positionen von Pick (nicht von Home), bis nächsten Pick (pickNachher) berechnen
         % Positionsarray erzeugen (Pick->Pickend->Postpick-Preplace->Place->Placeend->Postplace->PrepickNachher->PickNachher)
-        pos = nan(8, 8);
+        pos = nan(9, 8);
 
         % Standzeiten = 0.0 für kein Förderband definieren
         pos(:, 5) = 0.0;
@@ -154,14 +154,18 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
         % Positionen Pick, Pickend, Place, Placeend und PickNachher definieren
         pos(1, :) = pickposition;
         pos(2, :) = pickendposition;
-        pos(4, :) = placeposition;
-        pos(5, :) = placeendposition;
+        pos(5, :) = placeposition;
+        pos(6, :) = placeendposition;
         pos(end, :) = nextPickposition;
 
 
         % Pre- und Postpunkte bestimmen
-        % Postpick-Preplace (Mittelpunkt zwischen Pickend und Place, zOffset in z-Richtung)
-        pos(3, 1:3) = pickendposition(1:3) + dirTransport;
+        % Postpick und Preplace (Punkte zwischen Pickend und Place)
+        pos(3, 1:2) = pickendposition(1:2) + 0.023 * (0.95* dirTransport(1:2) + 0.05 * dirBandPick(1:2));
+        pos(3, 3) = pickendposition(3) + 0.0035;
+
+        pos(4, 1:2) = placeposition(1:2) - 0.023 * (0.95* dirTransport(1:2) + 0.05 * dirBandPlace(1:2));
+        pos(4, 3) = placeposition(3) + 0.0035;
 
         % Postplace (25mm in Richtung nach Place und ein wenig in Förderbandrichtung, 5mm in z-Richtung)
         pos(end-2, 1:2) = placeendposition(1:2) + 0.023 * (0.95 * dirNextPick(1:2) + 0.05 * dirBandPlace(1:2));
@@ -175,7 +179,7 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
     elseif ~isempty(pickVorher) && isempty(pickNachher)
         % Positionen von Pick (nicht von Home), aber bis Home berechnen
         % Positionsarray erzeugen (Pick->Pickend->Postpick-Preplace->Place->Placeend->Postplace->Home)
-        pos = nan(7, 8);
+        pos = nan(8, 8);
 
         % Standzeiten = 0.0 für kein Förderband definieren
         pos(:, 5) = 0.0;
@@ -183,14 +187,18 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
         % Positionen Pick, Pickend, Place, Placeend und Home definieren
         pos(1, :) = pickposition;
         pos(2, :) = pickendposition;
-        pos(4, :) = placeposition;
-        pos(5, :) = placeendposition;
+        pos(5, :) = placeposition;
+        pos(6, :) = placeendposition;
         pos(end, :) = endposition;
 
 
         % Pre- und Postpunkte bestimmen
-        % Postpick-Preplace (Mittelpunkt zwischen Pickend und Place, zOffset in z-Richtung)
-        pos(3, 1:3) = pickendposition(1:3) + dirTransport;
+        % Postpick und Preplace (Punkte zwischen Pickend und Place)
+        pos(3, 1:2) = pickendposition(1:2) + 0.023 * (0.95* dirTransport(1:2) + 0.05 * dirBandPick(1:2));
+        pos(3, 3) = pickendposition(3) + 0.0035;
+
+        pos(4, 1:2) = placeposition(1:2) - 0.023 * (0.95* dirTransport(1:2) + 0.05 * dirBandPlace(1:2));
+        pos(4, 3) = placeposition(3) + 0.0035;
 
         % Postplace (25mm in Richtung nach Place und ein wenig in Förderbandrichtung, 5mm in z-Richtung)
         pos(end-1, 1:2) = placeendposition(1:2) + 0.023 * (0.95 * dirPlace(1:2) + 0.05 * dirBandPlace(1:2));
@@ -200,7 +208,7 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
     else
         % Positionen von Home zu Home berechnen
         % Positionsarray erzeugen (Home->Prepick->Pick->Pickend->Postpick-Preplace->Place->Placeend->Postplace->Home)
-        pos = nan(9, 8);
+        pos = nan(10, 8);
 
         % Standzeiten = 0.0 für kein Förderband definieren
         pos(:, 5) = 0.0;
@@ -212,8 +220,8 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
         % Positionen Pick, Pickend, Place, Placeend definieren
         pos(3, :) = pickposition;
         pos(4, :) = pickendposition;
-        pos(6, :) = placeposition;
-        pos(7, :) = placeendposition;
+        pos(7, :) = placeposition;
+        pos(8, :) = placeendposition;
 
 
         % Pre- und Postpunkte bestimmen
@@ -221,8 +229,12 @@ function pos = positions(pick, place, vBandPick, vBandPlace, dt, roboter, option
         pos(2, 1:2) = pickposition(1:2) - 0.023 * (0.95 * dirPick(1:2) + 0.05 * dirBandPick(1:2));
         pos(2, 3) = pickposition(3) + 0.00425;
 
-        % Postpick-Preplace (Mittelpunkt zwischen Pickend und Place, zOffset in z-Richtung)
-        pos(5, 1:3) = pickendposition(1:3) + dirTransport;
+        % Postpick und Preplace (Punkte zwischen Pickend und Place)
+        pos(5, 1:2) = pickendposition(1:2) + 0.023 * (0.95* dirTransport(1:2) + 0.05 * dirBandPick(1:2));
+        pos(5, 3) = pickendposition(3) + 0.0035;
+
+        pos(6, 1:2) = placeposition(1:2) - 0.023 * (0.95* dirTransport(1:2) + 0.05 * dirBandPlace(1:2));
+        pos(6, 3) = placeposition(3) + 0.0035;
 
         % Postplace (25mm in Richtung nach Place und ein wenig in Förderbandrichtung, 5mm in z-Richtung)
         pos(end-1, 1:2) = placeendposition(1:2) + 0.023 * (0.95 * dirPlace(1:2) + 0.05 * dirBandPlace(1:2)); 
