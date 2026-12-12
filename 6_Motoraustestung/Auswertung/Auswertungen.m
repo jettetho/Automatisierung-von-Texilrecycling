@@ -49,7 +49,7 @@ subplot(3,1,1);
 plot(Time, u);
 grid on;
 ylabel('Sollposition [rad]');
-title('Positionsmodus: Eingangssignal');
+title('Positionsvorgabemodus: Eingangssignal');
 
 subplot(3,1,2);
 plot(Time, y);
@@ -171,7 +171,7 @@ grid on;
 ylabel('Position [rad]');
 legend('Sollposition', 'Istposition', location='best', fontsize =10)
 xlim([3 4])
-title('Positionsmodus');
+title('Positionsvorgabe');
 
 subplot(2,1,2);
 plot(Time_m, u_m, Time_m, y_m);
