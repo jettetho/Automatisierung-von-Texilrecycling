@@ -73,15 +73,23 @@ plot3(x_max, y_max, z_max, 'ko', ...
       'LineWidth', 2, ...
       'Color', 'black');
 
-text(x_max, y_max, z_max, sprintf('  Max: %.2f', max_val), ...
+text(x_max-0.02, y_max, z_max-0.01, sprintf('  Max: %.2f', max_val), ...
      'Color', 'black', ...
-     'FontWeight', 'bold');
+     'FontWeight', 'bold', ...
+     'VerticalAlignment', 'top', ...
+     'HorizontalAlignment', 'center');
 hold off;
 colorbar;
-title('Konditionszahlen im Arbeitsraum für Deltaroboter', 'FontSize', 12, 'FontWeight', 'bold');
+t = title('Konditionszahlen im Arbeitsraum für Deltaroboter', 'FontSize', 12, 'FontWeight', 'bold');
+t.Units = 'normalized';
+t.Position(2) = 1.08;
 xlabel('X-Achse');
-ylabel('Y-Achse');
-zlabel('Z-Achse');
+yl = ylabel('Y-Achse');
+yl.Position(2) = yl.Position(2) + 0.1;
+zl = zlabel('Z-Achse');
+zl.Position(1) = zl.Position(1) + 0.425;
+zl.Position(2) = zl.Position(2) - 0.05;
+zl.Position(3) = zl.Position(3) - 0.01;
 axis equal;
 grid on;
 box on;
