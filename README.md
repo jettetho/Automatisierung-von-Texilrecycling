@@ -1,3 +1,3 @@
-PA/BA Pick- & Place Lösung für Automatisierung von Texilrecycling mittels Deltaroboter
+Pick-and-Place-Lösung für Automatisierung von Texilrecycling mittels Deltaroboter
 
-Siehe PA Dokumentation
+Projekt- und Bachelorarbeit (PA/BA) ZHAW
